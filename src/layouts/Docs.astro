@@ -45,6 +45,13 @@ const pageTitle = path === '/' ? 'Otium' : `${title} · Otium`;
           <span>Search</span><kbd>/</kbd>
         </button>
         <nav id="mobile-nav" class="nav" aria-label="Documentation">
+          <div class="nav-section">
+            <ul>
+              <li>
+                <a href="/playground/" class="nav-link" aria-current={path === '/playground/' ? 'page' : undefined}>Playground</a>
+              </li>
+            </ul>
+          </div>
           {
             nav.map((section) => (
               <div class="nav-section">

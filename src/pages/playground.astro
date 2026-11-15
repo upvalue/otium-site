@@ -1,0 +1,352 @@
+---
+import Docs from '../layouts/Docs.astro';
+
+// Each example is one REPL entry. They were checked against the WebAssembly
+// build, which has no threads, FFI or graphics.
+const examples = [
+  {
+    label: 'Recursion',
+    source: `(def (fib n)
+  (if (< n 2) n (+ (fib (- n 1)) (fib (- n 2)))))
+
+(fib 25)`,
+  },
+  {
+    label: 'Classes',
+    source: `(defabstract Creature)
+(defclass Troll :is Creature (name :init "Troll"))
+(defclass Bat :is Creature (name :init "Bat"))
+
+(defgeneric (greet c))
+(defmethod (greet (c Troll)) (string-append (c :name) " grunts."))
+(defmethod (greet (c Bat)) (string-append (c :name) " squeaks."))
+
+(map greet (list (make Troll) (make Bat)))`,
+  },
+  {
+    label: 'Matching',
+    source: `(def (step command)
+  (match command
+    ((list 'move dx dy) (list :moved dx dy))
+    ((list 'say & words) (list :said words))
+    (_ :unknown)))
+
+(map step '((move 3 4) (say "hi" "there") (jump)))`,
+  },
+];
+---
+
+<Docs title="Playground" description="Run Otium in your browser">
+  <p>
+    This is the Otium REPL compiled to WebAssembly. Definitions carry over between entries.
+    Press <kbd>Enter</kbd> to run and <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line; an
+    unfinished form also continues on a new line. Threads, FFI and graphics aren't available here.
+  </p>
+
+  <div class="playground-examples" aria-label="Examples">
+    {examples.map((example) => (
+      <button type="button" data-example={example.source}>{example.label}</button>
+    ))}
+  </div>
+
+  <div class="repl">
+    <div class="repl-scroll" data-repl-scroll>
+      <div class="repl-transcript" data-repl-transcript aria-live="polite"></div>
+      <div class="repl-entry">
+        <span class="repl-prompt" data-repl-prompt>&gt;</span>
+        <textarea data-repl-input rows="1" spellcheck="false" autocapitalize="off" autocomplete="off"
+          aria-label="Otium input" disabled></textarea>
+      </div>
+    </div>
+    <div class="repl-bar">
+      <span data-repl-status>Loading…</span>
+      <button type="button" data-repl-stop disabled title="Stop the running entry; this restarts the runtime">Stop</button>
+      <button type="button" data-repl-clear title="Clear the transcript (Ctrl+L)">Clear</button>
+    </div>
+  </div>
+</Docs>
+
+<style>
+  .playground-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.25rem;
+  }
+
+  button {
+    padding: 0.25rem 0.65rem;
+    border: 1px solid var(--rule);
+    border-radius: 0.5rem;
+    background: var(--wash);
+    color: var(--soft);
+    font: inherit;
+    font-size: var(--text-nav);
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled) {
+    color: var(--ink);
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .repl {
+    display: flex;
+    flex-direction: column;
+    height: min(70vh, 36rem);
+    margin-top: 0.75rem;
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: 0 4px 16px -6px #0008;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-variant-ligatures: none;
+    line-height: 1.55;
+  }
+
+  .repl-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.75rem 1rem;
+    cursor: text;
+    scrollbar-color: var(--rule) transparent;
+  }
+
+  .repl-transcript {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .repl-transcript :global(.input) {
+    color: var(--muted);
+  }
+
+  .repl-transcript :global(.input:not(:first-child)) {
+    margin-top: 0.25rem;
+  }
+
+  .repl-transcript :global(.stderr) {
+    color: #ff8f8f;
+  }
+
+  .repl-transcript :global(.note) {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .repl-entry {
+    display: flex;
+    gap: 1ch;
+    align-items: flex-start;
+    padding-top: 0.25rem;
+  }
+
+  .repl-prompt {
+    color: var(--accent);
+    user-select: none;
+  }
+
+  textarea {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    resize: none;
+    overflow: hidden;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .repl-bar {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+  }
+
+  .repl-bar span {
+    flex: 1;
+  }
+
+  .repl-bar button {
+    font-size: 0.8125rem;
+    padding: 0.1rem 0.6rem;
+  }
+
+  /* iOS zooms into inputs smaller than 16px when they take focus. */
+  @media (width < 46rem) {
+    textarea {
+      font-size: 16px;
+    }
+  }
+</style>
+
+<script>
+  // Adapted from web/index.html in the Otium repository. The worker owns one
+  // runtime; stopping an entry terminates it and starts a fresh one.
+  const $ = <T extends Element>(name: string) => document.querySelector<T>(`[data-repl-${name}]`)!;
+  const input = $<HTMLTextAreaElement>('input');
+  const transcript = $<HTMLDivElement>('transcript');
+  const scroll = $<HTMLDivElement>('scroll');
+  const prompt = $<HTMLSpanElement>('prompt');
+  const status = $<HTMLSpanElement>('status');
+  const stop = $<HTMLButtonElement>('stop');
+  const examples = document.querySelectorAll<HTMLButtonElement>('[data-example]');
+
+  const history: string[] = [];
+  let worker: Worker | null = null;
+  let busy = false;
+  let historyAt = 0;
+  let started = 0;
+  let echoed: HTMLElement | null = null;
+
+  function append(text: string, kind: string) {
+    const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 4;
+    const last = transcript.lastElementChild;
+    if (last && last.className === kind) last.textContent += text;
+    else {
+      const span = document.createElement('span');
+      span.className = kind;
+      span.textContent = text;
+      transcript.append(span);
+    }
+    if (atBottom) scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  function fit() {
+    input.style.height = 'auto';
+    input.style.height = `${input.scrollHeight}px`;
+    scroll.scrollTop = scroll.scrollHeight;
+  }
+
+  function setBusy(value: boolean, text: string) {
+    busy = value;
+    input.readOnly = value;
+    stop.disabled = !value;
+    examples.forEach((button) => (button.disabled = value));
+    status.textContent = text;
+  }
+
+  function boot(note?: string) {
+    worker?.terminate();
+    if (note) append(`${note}\n`, 'note');
+    setBusy(true, 'Loading…');
+    input.disabled = true;
+    const loading = performance.now();
+    worker = new Worker('/playground/worker.js', { type: 'module' });
+    worker.onmessage = ({ data }) => {
+      if (data.text) append(data.text, data.stream);
+      if ('ready' in data) {
+        input.disabled = !data.ready;
+        setBusy(false, data.ready ? `Ready in ${Math.round(performance.now() - loading)} ms`
+                                  : 'The runtime failed to start');
+        if (data.ready && !note) return;
+        input.focus();
+      }
+      if (data.status) finished(data.status);
+    };
+    worker.onerror = (event) => {
+      append(`worker failed: ${event.message}\n`, 'stderr');
+      setBusy(false, 'Stopped');
+    };
+  }
+
+  function echo(text: string) {
+    const div = document.createElement('div');
+    div.className = 'input';
+    div.textContent = text.replace(/^/gm, (_, at) => (at ? '  ' : '> '));
+    transcript.append(div);
+    scroll.scrollTop = scroll.scrollHeight;
+    return div;
+  }
+
+  function submit() {
+    if (busy || input.disabled || !input.value.trim()) return;
+    echoed = echo(input.value);
+    started = performance.now();
+    setBusy(true, 'Running…');
+    worker!.postMessage({ source: input.value });
+  }
+
+  function finished(result: string) {
+    if (result === 'incomplete') {
+      // Nothing ran: keep editing the unfinished form on a new line.
+      echoed?.remove();
+      setBusy(false, '');
+      prompt.textContent = '…';
+      input.value += '\n';
+      input.setSelectionRange(input.value.length, input.value.length);
+      fit();
+      return;
+    }
+    if (history.at(-1) !== input.value) history.push(input.value);
+    historyAt = history.length;
+    input.value = '';
+    prompt.textContent = '>';
+    fit();
+    if (result === 'exited' || result === 'crashed') boot(`${result}; restarting with a fresh runtime`);
+    else setBusy(false, `${result === 'failed' ? 'Failed' : 'Done'} in ${Math.round(performance.now() - started)} ms`);
+  }
+
+  input.addEventListener('input', fit);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      submit();
+    } else if (event.key === 'l' && event.ctrlKey) {
+      event.preventDefault();
+      transcript.textContent = '';
+    } else if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && history.length) {
+      const onFirst = !input.value.slice(0, input.selectionStart).includes('\n');
+      const onLast = !input.value.slice(input.selectionEnd).includes('\n');
+      if (event.key === 'ArrowUp' ? !onFirst : !onLast) return;
+      event.preventDefault();
+      historyAt = Math.max(0, Math.min(history.length, historyAt + (event.key === 'ArrowUp' ? -1 : 1)));
+      input.value = history[historyAt] ?? '';
+      input.setSelectionRange(input.value.length, input.value.length);
+      fit();
+    }
+  });
+
+  stop.addEventListener('click', () => {
+    input.value = '';
+    prompt.textContent = '>';
+    fit();
+    boot('stopped; definitions from before are gone');
+  });
+
+  $<HTMLButtonElement>('clear').addEventListener('click', () => {
+    transcript.textContent = '';
+    input.focus();
+  });
+
+  // An example replaces the input; Enter runs it.
+  examples.forEach((button) =>
+    button.addEventListener('click', () => {
+      input.value = button.dataset.example!;
+      prompt.textContent = '>';
+      fit();
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }),
+  );
+
+  // Clicking the transcript focuses the input, unless it selects text to copy.
+  scroll.addEventListener('click', () => {
+    if (!getSelection()?.toString()) input.focus();
+  });
+
+  boot();
+</script>

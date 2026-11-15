@@ -67,3 +67,18 @@ commit bd88276. It's committed rather than built in CI. To rebuild it, check
 out that commit and run `nix-build` in `os/`, then copy `result/lib/os.js` and
 `result/lib/os.wasm` over. `src/legacy/lang/` is a copy of that commit's
 `lang/` sources for the language demo.
+
+## Playground
+
+`/playground/` runs Otium's browser REPL (`web/` in the Otium repository).
+CI doesn't have Emscripten, so the built files in `public/playground/` are
+committed. They were built from Otium commit 1c099f8, which is newer than
+the docs submodule. To rebuild them from a checkout (Emscripten required):
+
+```sh
+just playground ~/code/otium
+```
+
+Then update the commit above. The page itself is `src/pages/playground.astro`;
+its script is adapted from `web/index.html`, so carry over changes to the
+worker protocol when updating.
