@@ -54,6 +54,14 @@ export function documentTitle({ source, data }) {
   };
 }
 
+// The pages before and after a slug, in sidebar order across sections. Generated
+// sections, such as the reference, aren't read in order and are left out.
+export function adjacentPages(nav, slug) {
+  const pages = nav.filter((section) => !section.generated).flatMap((section) => section.items);
+  const at = pages.findIndex((page) => page.slug === slug);
+  return at < 0 ? {} : { previous: pages[at - 1], next: pages[at + 1] };
+}
+
 // Guide pages that link to the API reference, so reference pages can link
 // back. Maps "ns" (links to the namespace page) and "ns#name" to
 // [{ href, title }] in sidebar order.

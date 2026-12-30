@@ -4,6 +4,7 @@ import '@fontsource-variable/jetbrains-mono';
 import '../styles/global.css';
 import Search from '../components/Search.astro';
 import { getNav, hrefFor } from '../nav';
+import { adjacentPages } from '../docs.mjs';
 
 interface Props {
   title: string;
@@ -15,6 +16,7 @@ const { title, description, headings = [] } = Astro.props;
 const nav = await getNav();
 const toc = headings.filter(h => h.depth === 2 || h.depth === 3);
 const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : `${Astro.url.pathname}/`;
+const { previous, next } = adjacentPages(nav, path === '/' ? 'index' : path.slice(1, -1));
 const pageTitle = path === '/' ? 'Otium' : `${title} · Otium`;
 ---
 
@@ -90,6 +92,12 @@ const pageTitle = path === '/' ? 'Otium' : `${title} · Otium`;
           )}
           <slot />
         </article>
+        {(previous || next) && (
+          <nav class="page-links" aria-label="Previous and next page">
+            {previous && <a href={hrefFor(previous.slug)} rel="prev"><span>Previous</span>{previous.label}</a>}
+            {next && <a href={hrefFor(next.slug)} rel="next" class="next"><span>Next</span>{next.label}</a>}
+          </nav>
+        )}
       </main>
     </div>
 

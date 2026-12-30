@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { resolveLink, docsRoot } from '../docs.mjs';
+import { resolveLink, docsRoot, adjacentPages } from '../docs.mjs';
 import { checkLinks } from '../../scripts/check-links.mjs';
 
 test('relative documents, fragments, source files and external links', () => {
@@ -28,4 +28,17 @@ test('build validation checks page targets and decoded anchors', () => {
     writeFileSync(path.join(dir, 'index.html'), '<a href="/missing/">Bad</a>');
     assert.throws(() => checkLinks(dir), /missing target/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('previous and next pages cross sections and skip generated ones', () => {
+  const page = slug => ({ slug, label: slug });
+  const nav = [
+    { items: [page('index')] },
+    { items: [page('guide/loops'), page('libraries/ui')] },
+    { generated: true, items: [page('reference/otium.core')] },
+  ];
+  assert.deepEqual(adjacentPages(nav, 'index'), { previous: undefined, next: page('guide/loops') });
+  assert.deepEqual(adjacentPages(nav, 'libraries/ui'), { previous: page('guide/loops'), next: undefined });
+  assert.deepEqual(adjacentPages(nav, 'reference/otium.core'), {});
+  assert.deepEqual(adjacentPages(nav, 'playground'), {});
 });
